@@ -1,11 +1,11 @@
 import React, { useState, memo } from "react";
-import { type SkillNodeData } from "../types";
+import type { SkillNodeData } from "../types";
 import { ICONS, RARITIES } from "../constants";
 
 interface SkillNodeProps {
   node: SkillNodeData;
   onDragStart: (e: React.MouseEvent<HTMLDivElement>, id: string) => void;
-  onClick: (id: string) => void;
+  onClick: (e: React.MouseEvent, id: string) => void; // <-- Diubah di sini
   isSelected: boolean;
 }
 
@@ -24,11 +24,11 @@ export const SkillNode = memo(({ node, onDragStart, onClick, isSelected }: Skill
         height: 72,
         cursor: "grab",
         userSelect: "none",
+        zIndex: hovered || isSelected ? 50 : 10,
         pointerEvents: "auto",
-        zIndex: hovered ? 50 : 10,
       }}
       onMouseDown={(e) => onDragStart(e, node.id)}
-      onClick={(e) => { e.stopPropagation(); onClick(node.id); }}
+      onClick={(e) => { e.stopPropagation(); onClick(e, node.id); }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -36,10 +36,10 @@ export const SkillNode = memo(({ node, onDragStart, onClick, isSelected }: Skill
         style={{
           position: "absolute", inset: -4,
           borderRadius: "50%",
-          boxShadow: `0 0 ${hovered ? 24 : 10}px ${rarity.color}, 0 0 ${hovered ? 48 : 20}px ${rarity.glow}`,
+          boxShadow: `0 0 ${hovered || isSelected ? 24 : 10}px ${rarity.color}, 0 0 ${hovered || isSelected ? 48 : 20}px ${rarity.glow}`,
           border: `2.5px solid ${rarity.color}`,
           transition: "box-shadow 0.25s",
-          background: isSelected ? `${rarity.color}22` : "transparent",
+          background: isSelected ? `${rarity.color}44` : "transparent",
         }}
       />
       <div
@@ -68,27 +68,18 @@ export const SkillNode = memo(({ node, onDragStart, onClick, isSelected }: Skill
       {hovered && (
         <div
           style={{
-            position: "absolute",
-            bottom: "calc(100% + 12px)",
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "#0f0c1a",
-            border: `1.5px solid ${rarity.color}`,
-            borderRadius: 10,
-            padding: "10px 14px",
-            minWidth: 160,
-            maxWidth: 220,
-            boxShadow: `0 4px 24px ${rarity.glow}, 0 2px 8px #000a`,
-            zIndex: 100,
-            pointerEvents: "none",
+            position: "absolute", bottom: "calc(100% + 12px)", left: "50%", transform: "translateX(-50%)",
+            background: "#0f0c1a", border: `1.5px solid ${rarity.color}`, borderRadius: 10,
+            padding: "10px 14px", minWidth: 160, maxWidth: 220,
+            boxShadow: `0 4px 24px ${rarity.glow}, 0 2px 8px #000a`, zIndex: 100, pointerEvents: "none",
           }}
         >
           <div style={{ color: rarity.color, fontWeight: 700, fontSize: 13, letterSpacing: "0.05em" }}>
             {node.title || "Untitled"}
           </div>
           <div style={{
-            color: rarity.color, fontSize: 10, fontWeight: 500,
-            textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6, opacity: 0.8,
+            color: rarity.color, fontSize: 10, fontWeight: 500, textTransform: "uppercase",
+            letterSpacing: "0.1em", marginBottom: 6, opacity: 0.8,
           }}>
             ◆ {rarity.label}
           </div>
@@ -101,17 +92,9 @@ export const SkillNode = memo(({ node, onDragStart, onClick, isSelected }: Skill
       )}
 
       <div style={{
-        position: "absolute",
-        top: "calc(100% + 6px)",
-        left: "50%",
-        transform: "translateX(-50%)",
-        whiteSpace: "nowrap",
-        fontSize: 10,
-        color: rarity.color,
-        fontWeight: 600,
-        textShadow: `0 0 8px ${rarity.color}`,
-        letterSpacing: "0.05em",
-        pointerEvents: "none",
+        position: "absolute", top: "calc(100% + 6px)", left: "50%", transform: "translateX(-50%)",
+        whiteSpace: "nowrap", fontSize: 10, color: rarity.color, fontWeight: 600,
+        textShadow: `0 0 8px ${rarity.color}`, letterSpacing: "0.05em", pointerEvents: "none",
       }}>
         {node.title}
       </div>

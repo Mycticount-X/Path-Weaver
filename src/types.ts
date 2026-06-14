@@ -29,15 +29,20 @@ export interface FormState {
 }
 
 export interface DragRefData {
-  id: string;
   startX: number;
   startY: number;
-  initialNodeX: number;
-  initialNodeY: number;
+  nodes: { id: string; initialX: number; initialY: number }[]; 
 }
 
 export interface CameraState {
   x: number;
   y: number;
   scale: number;
+}
+
+export interface SelectionBox {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
 }
