@@ -24,6 +24,7 @@ export const SkillNode = memo(({ node, onDragStart, onClick, isSelected }: Skill
         height: 72,
         cursor: "grab",
         userSelect: "none",
+        pointerEvents: "auto",
         zIndex: hovered ? 50 : 10,
       }}
       onMouseDown={(e) => onDragStart(e, node.id)}

@@ -1,5 +1,5 @@
-import React, { useState, useRef, useCallback } from "react";
-import type { SkillNodeData, FormState, DragRefData, RarityType, RarityConfig } from "./types";
+import React, { useState, useRef, useCallback, useEffect } from "react";
+import type { SkillNodeData, FormState, DragRefData, CameraState, RarityType, RarityConfig } from "./types";
 import { DEFAULT_FORM, RARITIES } from "./constants";
 import { uid } from "./utils";
 import { Edges } from "./components/Edges";
@@ -23,16 +23,25 @@ export default function App() {
   ]);
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [camera, setCamera] = useState<CameraState>({ x: 0, y: 0, scale: 1 });
   
   const dragRef = useRef<DragRefData | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<CameraState>(camera);
+  const isPanning = useRef(false);
+  const panStart = useRef({ x: 0, y: 0, camX: 0, camY: 0, moved: false });
+
+  useEffect(() => {
+    cameraRef.current = camera;
+  }, [camera]);
 
   const handleAdd = () => {
     if (!form.title.trim()) return;
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect() || { width: 800, height: 600 };
-    const x = 80 + Math.random() * (rect.width - 200);
-    const y = 80 + Math.random() * (rect.height - 200);
+    
+    const x = (-camera.x + rect.width / 2) / camera.scale - 36;
+    const y = (-camera.y + rect.height / 2) / camera.scale - 36;
     
     const newNode: SkillNodeData = { ...form, id: uid(), x, y };
     setNodes((prev) => [...prev, newNode]);
@@ -61,22 +70,30 @@ export default function App() {
     setForm({ title: node.title, description: node.description, rarity: node.rarity, icon: node.icon, parents: node.parents });
   }, [nodes]);
 
-  const handleDragStart = useCallback((e: React.MouseEvent<HTMLDivElement>, id: string) => {
+  const handleNodeDragStart = useCallback((e: React.MouseEvent<HTMLDivElement>, id: string) => {
     e.preventDefault();
+    e.stopPropagation();
+    
     const node = nodes.find((n) => n.id === id);
     if (!node) return;
 
     dragRef.current = {
       id,
-      startX: e.clientX - node.x,
-      startY: e.clientY - node.y,
+      startX: e.clientX,
+      startY: e.clientY,
+      initialNodeX: node.x,
+      initialNodeY: node.y,
     };
 
     const onMove = (ev: MouseEvent) => {
       if (!dragRef.current) return;
-      const { id, startX, startY } = dragRef.current;
+      const { id, startX, startY, initialNodeX, initialNodeY } = dragRef.current;
+      
+      const dx = (ev.clientX - startX) / cameraRef.current.scale;
+      const dy = (ev.clientY - startY) / cameraRef.current.scale;
+      
       setNodes((prev) => prev.map((n) => n.id === id
-        ? { ...n, x: ev.clientX - startX, y: ev.clientY - startY }
+        ? { ...n, x: initialNodeX + dx, y: initialNodeY + dy }
         : n
       ));
     };
@@ -90,6 +107,66 @@ export default function App() {
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   }, [nodes]);
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== canvasRef.current) return;
+    e.preventDefault();
+    
+    isPanning.current = true;
+    panStart.current = { x: e.clientX, y: e.clientY, camX: camera.x, camY: camera.y, moved: false };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!isPanning.current) return;
+      panStart.current.moved = true;
+      const dx = ev.clientX - panStart.current.x;
+      const dy = ev.clientY - panStart.current.y;
+      setCamera({ ...cameraRef.current, x: panStart.current.camX + dx, y: panStart.current.camY + dy });
+    };
+
+    const onPointerUp = () => {
+      isPanning.current = false;
+      if (!panStart.current.moved) {
+        setEditingId(null);
+        setForm(DEFAULT_FORM);
+      }
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
+  const handleWheel = useCallback((e: WheelEvent) => {
+    e.preventDefault();
+    const zoomSensitivity = 0.0015;
+    const delta = -e.deltaY * zoomSensitivity;
+    
+    setCamera((prev) => {
+      const newScale = Math.min(Math.max(0.1, prev.scale + delta), 3);
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return prev;
+
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const worldX = (mouseX - prev.x) / prev.scale;
+      const worldY = (mouseY - prev.y) / prev.scale;
+
+      return {
+        x: mouseX - worldX * newScale,
+        y: mouseY - worldY * newScale,
+        scale: newScale,
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
+  }, [handleWheel]);
 
   return (
     <div style={{
@@ -113,29 +190,37 @@ export default function App() {
         style={{
           flex: 1, position: "relative", overflow: "hidden",
           background: "radial-gradient(ellipse at 50% 30%, #1a1030 0%, #0a0814 70%)",
+          cursor: "grab",
         }}
-        onClick={() => { setEditingId(null); setForm(DEFAULT_FORM); }}
+        onPointerDown={handleCanvasPointerDown}
       >
-        <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0.15 }}>
+        <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
           <defs>
-            <pattern id="dots" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="1" fill="#a855f7" />
+            <pattern id="dots" x={camera.x} y={camera.y} width={40 * camera.scale} height={40 * camera.scale} patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r={1.5 * camera.scale} fill="#a855f7" opacity={0.3} />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#dots)" />
         </svg>
 
-        <Edges nodes={nodes} />
-
-        {nodes.map((node) => (
-          <SkillNode
-            key={node.id}
-            node={node}
-            onDragStart={handleDragStart}
-            onClick={handleNodeClick}
-            isSelected={editingId === node.id}
-          />
-        ))}
+        <div style={{
+          transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`,
+          transformOrigin: "0 0",
+          position: "absolute", inset: 0, pointerEvents: "none"
+        }}>
+          <div style={{ position: "relative", width: "100%", height: "100%", pointerEvents: "none" }}>
+            <Edges nodes={nodes} />
+            {nodes.map((node) => (
+              <SkillNode
+                key={node.id}
+                node={node}
+                onDragStart={handleNodeDragStart}
+                onClick={handleNodeClick}
+                isSelected={editingId === node.id}
+              />
+            ))}
+          </div>
+        </div>
 
         {nodes.length === 0 && (
           <div style={{
@@ -167,8 +252,9 @@ export default function App() {
           ))}
         </div>
 
-        <div style={{ position: "absolute", top: 16, right: 16, color: "#3b3060", fontSize: 11, letterSpacing: "0.06em" }}>
-          Drag nodes · Click to edit
+        <div style={{ position: "absolute", top: 16, right: 16, color: "#3b3060", fontSize: 11, letterSpacing: "0.06em", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+          <div>Drag canvas to pan · Scroll to zoom</div>
+          <div>Drag nodes · Click to edit</div>
         </div>
       </div>
     </div>

@@ -32,4 +32,12 @@ export interface DragRefData {
   id: string;
   startX: number;
   startY: number;
+  initialNodeX: number;
+  initialNodeY: number;
+}
+
+export interface CameraState {
+  x: number;
+  y: number;
+  scale: number;
 }
